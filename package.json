@@ -1,0 +1,53 @@
+{
+  "name": "prometheus-media",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 -p 3050",
+    "build": "next build",
+    "postbuild": "node scripts/post-build.mjs",
+    "start": "node .next/standalone/server.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "check:media": "tsx scripts/check-media.ts",
+    "check:gate": "tsx scripts/check-gate.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "owner:create": "tsx scripts/create-owner.ts",
+    "access:link": "tsx scripts/access-link.ts",
+    "two-factor:reset": "tsx scripts/reset-two-factor.ts"
+  },
+  "dependencies": {
+    "better-auth": "1.7.15",
+    "drizzle-orm": "0.45.3",
+    "lucide-react": "0.525.0",
+    "next": "16.4.5",
+    "postgres": "3.4.9",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "uqr": "0.1.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.8",
+    "@playwright/test": "1.58.2",
+    "@types/node": "22.19.11",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "drizzle-kit": "0.31.11",
+    "esbuild": "0.25.12",
+    "eslint": "9.39.3",
+    "eslint-config-next": "16.4.5",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    }
+  }
+}

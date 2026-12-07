@@ -1,0 +1,82 @@
+# Checks every push and pull request before a deploy picks it up
+# (docs/MEDIA.md, section 11): the type check and lint against this
+# repository's own lockfile; the product walked with the same pinned
+# yt-dlp, Deno and FFmpeg as the image, downloading from a local test
+# server (scripts/check-media.ts); the build (next build); the gate test
+# against the built server with a throwaway PostgreSQL (scripts/check-gate.ts);
+# and the Docker image, with its three tools answering as the image's own
+# user. Nothing here deploys, and no secret is read.
+name: Check
+
+on:
+  push:
+    branches: [incubation, beta, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pmedia
+          POSTGRES_PASSWORD: pmedia
+          POSTGRES_DB: pmedia_check
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pmedia"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://pmedia:pmedia@127.0.0.1:5432/pmedia_check
+      BETTER_AUTH_URL: http://127.0.0.1:3050
+      PMEDIA_TIMEZONE: America/Costa_Rica
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Tools (pinned, as in the image)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo sh scripts/install-tools.sh /usr/local/bin
+      - name: Product walk
+        run: npm run check:media
+        env:
+          PMEDIA_CHECK: "YES"
+          PMEDIA_CHECK_TOOLS: "YES"
+      - name: Build
+        run: npm run build
+      - name: Migration on the throwaway database
+        run: npm run db:migrate
+        env:
+          PMEDIA_RUN_MIGRATIONS: "YES"
+      - name: Gate test
+        run: |
+          export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          export PMEDIA_DATA_DIR="$RUNNER_TEMP/pmedia-gate"
+          PORT=3050 HOSTNAME=127.0.0.1 node .next/standalone/server.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fs http://127.0.0.1:3050/api/health > /dev/null && break
+            sleep 1
+          done
+          npm run check:gate || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+      - name: Image
+        run: |
+          docker build -t prometheus-media-check .
+          docker run --rm --entrypoint sh prometheus-media-check -c \
+            'id -u && test -w /app/data && yt-dlp --version && deno --version | head -1 && ffmpeg -hide_banner -version | head -1 && test -f .next/standalone/server.js'
